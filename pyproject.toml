@@ -15,3 +15,7 @@ exhibit-feed-rank = "exhibit_feed_rank.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

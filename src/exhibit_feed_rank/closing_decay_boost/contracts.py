@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from exhibit_feed_rank.theme_window_mixer.contracts import MixedExhibitItem
@@ -17,6 +17,14 @@ class DecayCurveConfig:
     cold_start_impression_floor: int = 1500
     cold_start_max_boost: float = 0.18
     min_cold_start_slots: int = 1
+    # Crowd-safety guard: when hall occupancy (live / effective cap) reaches this
+    # ratio the closing boost starts being downgraded; the factor decays linearly
+    # across the pressure zone down to crowd_boost_min_factor at full capacity.
+    crowd_pressure_start_ratio: float = 0.85
+    crowd_boost_min_factor: float = 0.25
+    # Hard no-leap guard: a crowd-pressured closing boost may not lift an item
+    # above a higher-base-scored exhibit sitting in a healthier hall.
+    enforce_crowd_rank_leap_guard: bool = True
 
 
 @dataclass(frozen=True)
@@ -38,6 +46,13 @@ class ScheduleRankedExhibit:
     is_cold_start_protected: bool
     policy_version: int
     mixed_item: MixedExhibitItem
+    # Guard-layer diagnostics (applied boosts are the values above; raw curve
+    # values and crowd scaling are retained for ledger audit/acceptance).
+    closing_boost_curve: float = 0.0
+    cold_start_boost_curve: float = 0.0
+    crowd_occupancy_ratio: float = 0.0
+    crowd_boost_factor: float = 1.0
+    boost_guard_reasons: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -57,6 +72,11 @@ class ScheduleRankedExhibit:
             "is_closing_soon": self.is_closing_soon,
             "is_cold_start_protected": self.is_cold_start_protected,
             "policy_version": self.policy_version,
+            "closing_boost_curve": round(self.closing_boost_curve, 6),
+            "cold_start_boost_curve": round(self.cold_start_boost_curve, 6),
+            "crowd_occupancy_ratio": round(self.crowd_occupancy_ratio, 6),
+            "crowd_boost_factor": round(self.crowd_boost_factor, 6),
+            "boost_guard_reasons": list(self.boost_guard_reasons),
         }
 
 
@@ -71,6 +91,12 @@ class ClosingScheduleResult:
     max_per_theme_in_window: int
     total_slots: int
     cold_start_promoted_ids: tuple[str, ...]
+    # Temporal-boost guard audit trail (quota-gated backfill, uncertainty
+    # suppression, and crowd-pressure downgrade / no-leap enforcement).
+    blocked_cold_start_ids: tuple[str, ...] = ()
+    boost_suppressed_ids: tuple[str, ...] = ()
+    crowd_downgraded_ids: tuple[str, ...] = ()
+    quota_guard_report: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -83,5 +109,9 @@ class ClosingScheduleResult:
             "max_per_theme_in_window": self.max_per_theme_in_window,
             "total_slots": self.total_slots,
             "cold_start_promoted_ids": list(self.cold_start_promoted_ids),
+            "blocked_cold_start_ids": list(self.blocked_cold_start_ids),
+            "boost_suppressed_ids": list(self.boost_suppressed_ids),
+            "crowd_downgraded_ids": list(self.crowd_downgraded_ids),
+            "quota_guard": dict(self.quota_guard_report),
             "ranked_items": [item.to_dict() for item in self.ranked_items],
         }

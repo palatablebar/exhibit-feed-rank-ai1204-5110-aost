@@ -30,7 +30,10 @@
     "cold_start_window_days": 7.0,
     "cold_start_impression_floor": 1500,
     "cold_start_max_boost": 0.18,
-    "min_cold_start_slots": 1
+    "min_cold_start_slots": 1,
+    "crowd_pressure_start_ratio": 0.85,
+    "crowd_boost_min_factor": 0.25,
+    "enforce_crowd_rank_leap_guard": true
   },
   "updated_by": "chief_curator_init",
   "reason": "initial museum exhibition quota policy"

@@ -77,3 +77,12 @@ Visitor + Candidates (JSON)
 4. `slot_capacity_bound`：输出展项数不超过 `policy.total_slots`。
 5. `finite_scores_and_positions`：全部最终得分有限（无 `NaN`/`Inf`）且排位严格连续 `1..N`。
 6. `sliding_window_theme_diversity`：在候选包含多种题材时，任意长度为 `window_size` 的连续窗口内同一题材不超过 `max_per_theme_in_window`。
+
+## 5. M5 时效提权安全闸门（冷启补位 / 不确定抑权 / 拥挤降级）
+
+`closing_decay_boost` 在曲线加权之外强制执行以下硬闸门，全部通过 `ClosingScheduleResult` 的审计字段（`blocked_cold_start_ids`、`boost_suppressed_ids`、`crowd_downgraded_ids`、`quota_guard` 与每个 `ScheduleRankedExhibit` 的 `closing_boost_curve`/`crowd_boost_factor`/`boost_guard_reasons`）可对账：
+
+1. **配额闸门的冷启动补位（quota-gated backfill）**：M5 从 `ThemeMixReport.overflow_items` 提升冷启新展时，以 `target_theme_quota`（M6 Hamilton 整数分配）为上限逐 swap 校验换入/换出后的全题材实发计数 `actual[theme] <= quota[theme]`。无配额余量的题材（含配额为 0 的题材）不得补位；配额桶已满时仅允许同题材置换（净计数不变）；已受冷启保护的在榜展项不得作为置换受害者。被配额拦截的候选记入 `blocked_cold_start_ids`，不得进入终排。
+2. **退拒高不确定展项不得叠加时效提权**：`ScoredExhibit.abstained is True`（M2 温度缩放拒识/降级特征拒识）的展项，`closing_boost` 与 `cold_start_boost` 的生效值一律为 0（曲线原值保留在 `*_curve` 诊断字段），且不作为冷启补位候选、不计入 `cold_start_protected_count`；原因标签为 `abstained_uncertainty_*_boost_suppressed`。
+3. **拥挤展厅闭展加分降级与不得越级排头**：按 M3 裁决的 `hall_occupancy_ratio = hall_live_visitors / effective_hall_cap` 计算客流压力因子；`rho <= crowd_pressure_start_ratio`（默认 0.85）时全额加分，压力区内因子随剩余容量线性衰减至 `crowd_boost_min_factor`（默认 0.25）。此外启用 rank-leap cap：被拥挤降级的展项，其闭展加分不得使其终排分越过任一「更高基础混合分且展厅无拥挤压力」的在榜展项基础分（`enforce_crowd_rank_leap_guard`，默认开），保证逼近容量上限的闭展展项不能借全额/残余加分越级排头；基础分本就领先的展项仅受降级因子约束。
+4. 上述闸门只削减/拦截 M5 的时效增量与补位动作，不改变 M3 的 `P0..P3` 安全硬拦截与 M4 的滑动窗/配额选择；终排仍满足第 4 节六项对账不变量。

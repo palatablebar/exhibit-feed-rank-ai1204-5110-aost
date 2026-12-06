@@ -11,6 +11,7 @@ from .decay_curve import (
     ClosingDecayBoostEngine,
     compute_closing_urgency_boost,
     compute_cold_start_boost,
+    compute_crowd_closing_factor,
 )
 
 
@@ -31,6 +32,9 @@ class ClosingDecayBoostService:
             cold_start_impression_floor=int(raw.get("cold_start_impression_floor", 1500)),
             cold_start_max_boost=float(raw.get("cold_start_max_boost", 0.18)),
             min_cold_start_slots=int(raw.get("min_cold_start_slots", 1)),
+            crowd_pressure_start_ratio=float(raw.get("crowd_pressure_start_ratio", 0.85)),
+            crowd_boost_min_factor=float(raw.get("crowd_boost_min_factor", 0.25)),
+            enforce_crowd_rank_leap_guard=bool(raw.get("enforce_crowd_rank_leap_guard", True)),
         )
         return cls(config=cfg)
 
@@ -46,3 +50,6 @@ class ClosingDecayBoostService:
 
     def preview_cold_start_boost(self, days_since_open: float, daily_impressions: int) -> tuple[float, bool]:
         return compute_cold_start_boost(days_since_open, daily_impressions, self._config)
+
+    def preview_crowd_closing_factor(self, hall_occupancy_ratio: float) -> tuple[float, bool]:
+        return compute_crowd_closing_factor(hall_occupancy_ratio, self._config)
